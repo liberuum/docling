@@ -24,6 +24,7 @@ Runs on **Node and Bun** — the vault is deployed with Node, so the service use
 | `CONVERT_SERVICE_HOST` | `127.0.0.1` | Listen host                        |
 | `CONVERT_MAX_BYTES`    | `268435456` | Request body cap (256 MB)          |
 | `DOCLING_RS_HOME`      | process CWD | Where `.models` / `.pdfium` live   |
+| `CONVERT_DISABLE_BINDING` | unset | `1` runs as if the binding were missing |
 
 Point the vault at it with `CONVERT_SERVICE_URL=http://127.0.0.1:5007` (see `powerhouse.manifest.json`).
 
@@ -129,3 +130,14 @@ Deliberately **not** done at `postinstall` and **not** at start-up: it would mak
   - The class of failure is wider than `FormatError`: the fixtures throw `PdfiumLibraryInternalError(Unknown)`, the book threw `…(FormatError)`. The trigger matches the whole `PdfiumLibraryInternalError` family, which is why it is not a literal string comparison on `FormatError`.
   - **Caveat:** the original book that motivated this now converts without any rewrite, under Node and Bun alike, so the fixtures — not that book — are what keeps this path honest (design spec §5.1).
 - **A docling chunk is not a vault source.** Chunks are tokenizer-shaped; turning them into sections is the vault's job, above this boundary.
+
+## Without the binding
+
+The service also runs with **no `docling.rs` binding installed** — a fresh desktop install, or a container whose binding failed to load — and is still a *working* service, honestly described:
+
+- `GET /health` answers **200** `{ ok: true, backend: "pdfjs", binding: false, ready: false, formats: ["pdf", "md", "markdown", "txt"], … }` (not 503: the caller's vault is not broken, one capability is absent).
+- `pdf` converts through the pdf.js text layer (`textSource: "pdfjs"`); `md`/`markdown`/`txt` pass through. Chunks come from a local heading-based chunker in docling's shape (`text`, `headings`, `docItems: []`, `contextualized`).
+- A PDF with no readable text layer answers **415** `code: "NEEDS_CONVERTER"` with `needsOcr` — never an empty source. Any other format answers **415** `code: "BINDING_REQUIRED"`.
+- With the binding present, `/health` reports `binding: true` and everything works as before.
+
+`CONVERT_DISABLE_BINDING=1` forces this mode on a machine that has the binding (tests, diagnostics). The binding is probed once at first need; install it and restart the service.

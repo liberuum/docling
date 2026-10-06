@@ -73,6 +73,7 @@ working service with a pending download. The vault surfaces both.
 | `CONVERT_SERVICE_HOST`     | `127.0.0.1` | Listen host (the image sets `0.0.0.0`)   |
 | `CONVERT_MAX_BYTES`        | `268435456` | Request body cap (256 MB)                |
 | `DOCLING_RS_HOME`          | repo root   | Where `.models` / `.pdfium` live         |
+| `CONVERT_DISABLE_BINDING` | unset       | `1` runs as if the binding were missing  |
 | `CONVERT_OCR_JOBS`         | `4`         | ocrmypdf parallelism                     |
 | `CONVERT_AUTO_OCR_SECONDS` | `60`        | Budget before OCR is abandoned           |
 | `CONVERT_IDLE_RELEASE_MS`  | unset       | Release the warm pipeline after idle time |
@@ -138,3 +139,14 @@ the models. `src/fixtures/` holds the PDFs that keep the repair path honest.
 
 Detailed design notes, including what was measured rather than assumed, are in
 [`README.service.md`](README.service.md).
+
+## Without the binding
+
+The service also runs with **no `docling.rs` binding installed** — a fresh desktop install, or a container whose binding failed to load — and is still a *working* service, honestly described:
+
+- `GET /health` answers **200** `{ ok: true, backend: "pdfjs", binding: false, ready: false, formats: ["pdf", "md", "markdown", "txt"], … }` (not 503: the caller's vault is not broken, one capability is absent).
+- `pdf` converts through the pdf.js text layer (`textSource: "pdfjs"`); `md`/`markdown`/`txt` pass through. Chunks come from a local heading-based chunker in docling's shape (`text`, `headings`, `docItems: []`, `contextualized`).
+- A PDF with no readable text layer answers **415** `code: "NEEDS_CONVERTER"` with `needsOcr` — never an empty source. Any other format answers **415** `code: "BINDING_REQUIRED"`.
+- With the binding present, `/health` reports `binding: true` and everything works as before.
+
+`CONVERT_DISABLE_BINDING=1` forces this mode on a machine that has the binding (tests, diagnostics). The binding is probed once at first need; install it and restart the service.

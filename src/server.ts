@@ -62,8 +62,15 @@ import {
 import { cpus, tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type * as DoclingRs from "docling.rs";
 import type { Chunk, Pipeline } from "docling.rs";
-import { decideRoute, looksGarbled, type OcrCapabilities } from "./routing.mjs";
+import {
+  decideRoute,
+  DOCLING_OCR_SECONDS_PER_PAGE,
+  looksGarbled,
+  MIN_TOKENS,
+  type OcrCapabilities,
+} from "./routing.mjs";
 import { conversionQuality, type ConversionQuality } from "./quality.mjs";
 import {
   documentToBlocks,
@@ -139,14 +146,113 @@ const MODEL_BACKED_FORMATS = new Set(["pdf", "image", "mets_gbs"]);
 
 // --- binding, resolved on demand -------------------------------------------
 
+/**
+ * `CONVERT_DISABLE_BINDING=1` runs the service as if `docling.rs` were not
+ * installed — the desktop app's fresh-install state — on a machine that has
+ * it, so that path stays under test and can be diagnosed.
+ */
+const BINDING_DISABLED = /^(1|true|yes|on)$/i.test(
+  (process.env.CONVERT_DISABLE_BINDING ?? "").trim(),
+);
+
 /** Import the native binding once, on first use — not at start-up. */
-const load = () => import("docling.rs");
+const load = (): Promise<typeof DoclingRs> =>
+  BINDING_DISABLED
+    ? Promise.reject(new Error("CONVERT_DISABLE_BINDING is set"))
+    : import("docling.rs");
 
 let binding: ReturnType<typeof load> | null = null;
 
 function docling(): ReturnType<typeof load> {
   binding ??= load();
   return binding;
+}
+
+/**
+ * Whether the binding loads, probed once at first need. A binding installed
+ * while the service runs is seen after a restart — whoever installs it (the
+ * desktop app) restarts the service.
+ */
+let bindingProbe: Promise<boolean> | null = null;
+function bindingAvailable(): Promise<boolean> {
+  bindingProbe ??= docling().then(
+    () => true,
+    () => false,
+  );
+  return bindingProbe;
+}
+
+/**
+ * What the service reads with no binding installed: the pdf.js text layer,
+ * and text that already is text. Everything else needs `docling.rs`.
+ */
+const NO_BINDING_FORMATS = ["pdf", "md", "markdown", "txt"] as const;
+
+function formatWithoutBinding(filename: string): "pdf" | "md" | "txt" | null {
+  const ext = extname(filename).slice(1).toLowerCase();
+  if (ext === "pdf") return "pdf";
+  if (ext === "md" || ext === "markdown") return "md";
+  if (ext === "txt" || ext === "text") return "txt";
+  return null;
+}
+
+/** Long sections split at paragraph boundaries around this many characters. */
+const LOCAL_CHUNK_CHARS = 1200;
+
+/**
+ * docling's chunker without docling: one chunk per heading section (ATX
+ * headings), long sections split at paragraph boundaries, each chunk carrying
+ * its heading path — the shape `subgraphs/convert/lib/sections.ts` cuts
+ * sections from. `docItems` has nothing to point at and stays empty.
+ */
+function localChunks(markdown: string): Chunk[] {
+  const chunks: Chunk[] = [];
+  const path: string[] = [];
+  let buffer: string[] = [];
+  let inCode = false;
+  const flush = (): void => {
+    const text = buffer.join("\n").trim();
+    buffer = [];
+    if (!text) return;
+    for (const piece of splitAtParagraphs(text, LOCAL_CHUNK_CHARS)) {
+      chunks.push({
+        text: piece,
+        ...(path.length > 0 ? { headings: [...path] } : {}),
+        docItems: [],
+        contextualized: [...path, piece].join("\n"),
+      });
+    }
+  };
+  for (const line of markdown.split("\n")) {
+    if (line.startsWith("```")) inCode = !inCode;
+    const heading = inCode ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (heading) {
+      flush();
+      const depth = heading[1].length;
+      path.length = Math.min(path.length, depth - 1);
+      path.push(heading[2]);
+      continue;
+    }
+    buffer.push(line);
+  }
+  flush();
+  return chunks;
+}
+
+function splitAtParagraphs(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const out: string[] = [];
+  let current = "";
+  for (const paragraph of text.split(/\n{2,}/)) {
+    if (current && current.length + paragraph.length + 2 > max) {
+      out.push(current);
+      current = paragraph;
+    } else {
+      current = current ? `${current}\n\n${paragraph}` : paragraph;
+    }
+  }
+  if (current) out.push(current);
+  return out;
 }
 
 let warmPipeline: Pipeline | null = null;
@@ -711,17 +817,22 @@ function tidyOcrSpacing(markdown: string): string {
     .join("\n");
 }
 
-/** A conversion built from plain text: the text is the markdown, chunked by docling. */
+/** A conversion built from plain text: the text is the markdown, chunked by docling — or locally, without the binding. */
 async function conversionFromText(
   text: string,
   dir: string,
   inputName: string,
 ): Promise<Conversion> {
-  const library = await docling();
-  const path = join(dir, "text-layer.md");
-  await writeFile(path, text);
   const chunkStart = Date.now();
-  const chunks = await library.chunkFileAsync(path);
+  let chunks: Chunk[];
+  if (await bindingAvailable()) {
+    const library = await docling();
+    const path = join(dir, "text-layer.md");
+    await writeFile(path, text);
+    chunks = await library.chunkFileAsync(path);
+  } else {
+    chunks = localChunks(text);
+  }
   return {
     markdown: text,
     chunks,
@@ -1104,6 +1215,119 @@ async function collectFigures(
   };
 }
 
+/**
+ * The service with no binding — a fresh desktop install. Text PDFs read
+ * through the pdf.js text layer; Markdown and plain text pass through; every
+ * other format names what would read it. Never an empty source: a PDF whose
+ * text layer is missing or garbled is refused with the remedy, not converted
+ * to nothing.
+ */
+async function convertWithoutBinding(
+  filename: string,
+  bytes: Buffer,
+  res: ServerResponse,
+  jobId: string | null,
+  job: JobProgress | null,
+  hooks: ProgressHooks,
+): Promise<void> {
+  const started = Date.now();
+  const format = formatWithoutBinding(filename);
+  const refuse = (status: number, body: Record<string, unknown>): void => {
+    finishJob(jobId, job, "failed");
+    sendJson(res, status, { ...body, binding: false });
+  };
+  try {
+    if (format === null) {
+      const ext = extname(filename).slice(1).toLowerCase() || "this file";
+      refuse(415, {
+        error: `cannot convert ${ext} without the docling.rs binding — install the converter`,
+        code: "BINDING_REQUIRED",
+        hint: "Install the converter, or point the vault at a conversion service.",
+      });
+      return;
+    }
+    if (format === "md" || format === "txt") {
+      const text = bytes.toString("utf8");
+      hooks.onPhase?.("structuring");
+      const chunkStart = Date.now();
+      const chunks = localChunks(text);
+      finishJob(jobId, job, "done");
+      sendJson(res, 200, {
+        markdown: text,
+        chunks,
+        format,
+        inputName: filename,
+        pages: null,
+        ocr: null,
+        timings: {
+          convertMs: 0,
+          chunkMs: Date.now() - chunkStart,
+          ocrMs: 0,
+          totalMs: Date.now() - started,
+        },
+        binding: false,
+      });
+      return;
+    }
+    hooks.onPhase?.("text-layer");
+    let layer: Awaited<ReturnType<typeof extractTextWithPdfjs>>;
+    try {
+      layer = await extractTextWithPdfjs(new Uint8Array(bytes));
+    } catch (error) {
+      refuse(415, {
+        error:
+          "pdf.js could not open this PDF; the converter (docling.rs) may — install the converter",
+        code: "NEEDS_CONVERTER",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    if (job) job.pages = layer.pages;
+    const chars = layer.text.trim().length;
+    if (chars < MIN_TOKENS || looksGarbled(layer.text)) {
+      refuse(415, {
+        error:
+          chars === 0
+            ? "this PDF has no text layer — a scan. The converter's OCR would read it; install the converter"
+            : "this PDF's text layer is unreadable (encoded fonts). The converter would read it; install the converter",
+        code: "NEEDS_CONVERTER",
+        pages: layer.pages,
+        needsOcr: {
+          via: "docling-ocr",
+          estimateSeconds: Math.round(
+            layer.pages * DOCLING_OCR_SECONDS_PER_PAGE,
+          ),
+        },
+      });
+      return;
+    }
+    hooks.onPhase?.("structuring");
+    const chunkStart = Date.now();
+    const chunks = localChunks(layer.markdown);
+    finishJob(jobId, job, "done");
+    sendJson(res, 200, {
+      markdown: layer.markdown,
+      chunks,
+      format: "pdf",
+      inputName: filename,
+      pages: layer.pages,
+      textSource: "pdfjs",
+      ocr: null,
+      needsOcr: null,
+      ocrOffer: null,
+      timings: {
+        convertMs: 0,
+        chunkMs: Date.now() - chunkStart,
+        ocrMs: 0,
+        totalMs: Date.now() - started,
+      },
+      binding: false,
+    });
+  } finally {
+    busy = null;
+  }
+}
+
 async function handleConvert(
   req: IncomingMessage,
   res: ServerResponse,
@@ -1150,6 +1374,11 @@ async function handleConvert(
     },
   };
 
+  if (!(await bindingAvailable())) {
+    await convertWithoutBinding(filename, bytes, res, jobId, job, hooks);
+    return;
+  }
+
   let library: Awaited<ReturnType<typeof docling>>;
   try {
     library = await docling();
@@ -1178,8 +1407,7 @@ async function handleConvert(
       error: `cannot convert ${format} without the docling models`,
       missing: dependencies.missing,
       modelsDir: dependencies.home,
-      hintForOperators:
-        "npm run fetch-models — downloads ~700 MB, once",
+      hintForOperators: "npm run fetch-models — downloads ~700 MB, once",
     });
     return;
   }
@@ -1498,12 +1726,33 @@ async function handleConvert(
 
 /** `/health`: the two independent states — binding present, models present. */
 async function handleHealth(res: ServerResponse): Promise<void> {
+  if (!(await bindingAvailable())) {
+    // A working service, honestly described: what it reads, and what the
+    // binding would add. 200, not 503 — the caller's vault is not broken.
+    sendJson(res, 200, {
+      ok: true,
+      backend: "pdfjs",
+      binding: false,
+      runtime: runtimeName(),
+      ready: false,
+      missing: ["binding", "models"],
+      modelsDir: process.env.DOCLING_RS_HOME ?? null,
+      modelsLoaded: false,
+      formats: [...NO_BINDING_FORMATS],
+      capabilities: { ...(await capabilities()), doclingOcr: false },
+      ocrEngine: null,
+      autoOcrBudgetSeconds: AUTO_OCR_BUDGET_SECONDS,
+      hint: "Install the docling.rs binding for Word, slides, spreadsheets and scanned PDFs.",
+    });
+    return;
+  }
   try {
     const library = await docling();
     const dependencies = library.checkDependencies();
     sendJson(res, 200, {
       ok: true,
       backend: "docling.rs",
+      binding: true,
       runtime: runtimeName(),
       ready: dependencies.ready,
       missing: dependencies.missing,
