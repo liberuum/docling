@@ -131,6 +131,14 @@ describe("without the docling.rs binding", () => {
     expect(String(body.error)).toMatch(/converter/i);
   });
 
+  it("refuses a text layer too thin to be the document — a scan with a header", async () => {
+    const { status, body } = await convert("sparse.pdf", fixture("sparse.pdf"));
+    expect(status).toBe(415);
+    expect(body.code).toBe("NEEDS_CONVERTER");
+    expect(String(body.error)).toMatch(/too thin/);
+    expect(body.pages).toBe(5);
+  });
+
   it("names the binding for formats it cannot read without it", async () => {
     const { status, body } = await convert(
       "report.docx",

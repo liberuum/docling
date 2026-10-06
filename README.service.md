@@ -141,4 +141,6 @@ The service also runs with **no `docling.rs` binding installed** — a fresh des
 - A PDF with no readable text layer answers **415** `code: "NEEDS_CONVERTER"` with `needsOcr` — never an empty source. Any other format answers **415** `code: "BINDING_REQUIRED"`.
 - With the binding present, `/health` reports `binding: true` and everything works as before.
 
+With the binding but **without the models**, a text PDF still converts through the same text-layer rung (`textSource: "pdfjs"`); only a scan is refused (`NEEDS_CONVERTER`, remedy: install the PDF models) and other model-backed formats answer `MODELS_REQUIRED`. A text layer too thin to be the document (under 10 words per page — a scan with a header) counts as a scan.
+
 `CONVERT_DISABLE_BINDING=1` forces this mode on a machine that has the binding (tests, diagnostics). The binding is probed once at first need; install it and restart the service.
