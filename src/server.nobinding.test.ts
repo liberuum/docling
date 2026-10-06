@@ -95,6 +95,7 @@ describe("without the docling.rs binding", () => {
     const { status, body } = await convert("notes.md", md);
     expect(status).toBe(200);
     expect(body.markdown).toBe(md);
+    expect(body.textSource).toBe("text");
     const chunks = body.chunks as { text: string; headings?: string[] }[];
     expect(chunks.length).toBeGreaterThanOrEqual(2);
     expect(chunks.some((c) => (c.headings ?? []).includes("Part one"))).toBe(
@@ -110,6 +111,7 @@ describe("without the docling.rs binding", () => {
     );
     expect(status).toBe(200);
     expect(body.markdown).toBe("Just a note.\n\nSecond paragraph.\n");
+    expect(body.textSource).toBe("text");
     expect((body.chunks as unknown[]).length).toBe(1);
   });
 

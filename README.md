@@ -145,7 +145,7 @@ Detailed design notes, including what was measured rather than assumed, are in
 The service also runs with **no `docling.rs` binding installed** — a fresh desktop install, or a container whose binding failed to load — and is still a *working* service, honestly described:
 
 - `GET /health` answers **200** `{ ok: true, backend: "pdfjs", binding: false, ready: false, formats: ["pdf", "md", "markdown", "txt"], … }` (not 503: the caller's vault is not broken, one capability is absent).
-- `pdf` converts through the pdf.js text layer (`textSource: "pdfjs"`); `md`/`markdown`/`txt` pass through. Chunks come from a local heading-based chunker in docling's shape (`text`, `headings`, `docItems: []`, `contextualized`).
+- `pdf` converts through the pdf.js text layer (`textSource: "pdfjs"`); `md`/`markdown`/`txt` pass through (`textSource: "text"`). Chunks come from a local heading-based chunker in docling's shape (`text`, `headings`, `docItems: []`, `contextualized`).
 - A PDF with no readable text layer answers **415** `code: "NEEDS_CONVERTER"` with `needsOcr` — never an empty source. Any other format answers **415** `code: "BINDING_REQUIRED"`.
 - With the binding present, `/health` reports `binding: true` and everything works as before.
 
