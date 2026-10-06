@@ -25,6 +25,7 @@ Runs on **Node and Bun** — the vault is deployed with Node, so the service use
 | `CONVERT_MAX_BYTES`    | `268435456` | Request body cap (256 MB)          |
 | `DOCLING_RS_HOME`      | process CWD | Where `.models` / `.pdfium` live   |
 | `CONVERT_DISABLE_BINDING` | unset | `1` runs as if the binding were missing |
+| `DOCLING_DOWNLOAD_SCRIPT_URL` | master | the model download script (pin a tag) |
 
 Point the vault at it with `CONVERT_SERVICE_URL=http://127.0.0.1:5007` (see `powerhouse.manifest.json`).
 

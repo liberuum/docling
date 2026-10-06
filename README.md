@@ -74,6 +74,7 @@ working service with a pending download. The vault surfaces both.
 | `CONVERT_MAX_BYTES`        | `268435456` | Request body cap (256 MB)                |
 | `DOCLING_RS_HOME`          | repo root   | Where `.models` / `.pdfium` live         |
 | `CONVERT_DISABLE_BINDING` | unset       | `1` runs as if the binding were missing  |
+| `DOCLING_DOWNLOAD_SCRIPT_URL` | master       | the model download script (pin a tag)  |
 | `CONVERT_OCR_JOBS`         | `4`         | ocrmypdf parallelism                     |
 | `CONVERT_AUTO_OCR_SECONDS` | `60`        | Budget before OCR is abandoned           |
 | `CONVERT_IDLE_RELEASE_MS`  | unset       | Release the warm pipeline after idle time |
