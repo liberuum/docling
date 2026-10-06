@@ -131,6 +131,13 @@ describe("without the docling.rs binding", () => {
     expect(String(body.error)).toMatch(/converter/i);
   });
 
+  it("still converts a short one-page PDF — five words are a document, not a scan", async () => {
+    const { status, body } = await convert("short.pdf", fixture("short.pdf"));
+    expect(status).toBe(200);
+    expect(body.textSource).toBe("pdfjs");
+    expect(String(body.markdown)).toContain("Certificate of completion");
+  });
+
   it("refuses a text layer too thin to be the document — a scan with a header", async () => {
     const { status, body } = await convert("sparse.pdf", fixture("sparse.pdf"));
     expect(status).toBe(415);
