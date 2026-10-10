@@ -22,8 +22,13 @@
 FROM node:24-trixie-slim AS docling
 
 # Rung 2 (Tesseract via ocrmypdf) and the PDF repair tools qpdf/ghostscript,
-# which rescue PDFs that pdfium refuses. Poppler arrives with ocrmypdf; add more
+# which rescue PDFs the parser refuses. Poppler arrives with ocrmypdf; add more
 # tesseract-ocr-<lang> packages for other languages.
+#
+# Fonts: docling.rs 2.x draws pages itself, and text a PDF does not embed (the
+# base-14 Helvetica/Times/Courier) is drawn from the host's fonts. With none it
+# draws boxes, which changes layout detection (a heading measured lost). A slim
+# image has few; Liberation and DejaVu are what it looks for on Linux.
 #
 # `curl` is not optional: docling's own download_dependencies.sh checks for it
 # and exits 1 with "error: curl is required", so without it `npm run fetch-models`
@@ -32,6 +37,7 @@ FROM node:24-trixie-slim AS docling
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        ocrmypdf tesseract-ocr tesseract-ocr-eng ghostscript qpdf ca-certificates curl \
+       fonts-liberation fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

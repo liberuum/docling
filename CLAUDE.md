@@ -31,18 +31,27 @@ the Switchboard image is alpine. That is why this repository exists.
 
 ## Sizing, measured
 
-A 238-page book peaks at **9.6 GB** resident and takes **334 s**. The ~1.36 GB
-figure in the source comments is the idle cost of warm models, not the working
-set — do not quote it as a container limit. Anything under ~12 GB risks an OOM
-that presents as a dropped connection rather than an error.
+A document is converted **once** (to docling JSON; the Markdown, chunks and
+figures are derived from it). A 244-page, 40.7 MB report takes **160–174 s** on
+8 threads and peaks at **3.8 GB** resident across the coordinator and its
+worker (docling.rs 2.13, `DOCLING_RS_NO_ARENA=1`). The three-pass service it
+replaced peaked at **9.6 GB** and took **334 s** on a 238-page book — do not
+quote those any more. An idle warm worker holds ~1.2–3.5 GB until
+`CONVERT_IDLE_RELEASE_MS` stops it; each extra `CONVERT_MODEL_SLOTS` adds one.
+Leave ~6 GB per model slot; under that an OOM presents as a dropped connection
+(the worker exits; the request answers `500 WORKER_EXITED`).
 
 ## Layout
 
 ```
-src/server.ts        the service: GET /health, GET /progress/:id, POST /convert
-src/fetch-models.mjs one-off ~700 MB model download into DOCLING_RS_HOME
-src/*.mjs            pure modules — figures, tables, textlayer, routing, quality
-src/fixtures/        PDFs that keep the pdfium repair path honest
+src/server.ts        the service: GET /health, GET /progress/:id, POST /convert,
+                     DELETE /convert/:id — a coordinator that runs each conversion
+                     in a worker process (this same file, CONVERT_ROLE=worker)
+src/fetch-models.mjs one-off ~750 MB model download into DOCLING_RS_HOME
+src/*.mjs            pure modules — figures, tables, textlayer, routing, quality,
+                     docjson (the JSON → Markdown render's placeholder fix)
+src/fixtures/        PDFs that keep the repair path honest (docling.rs 2.x reads
+                     both directly; they guard the path for files it refuses)
 Dockerfile           single `docling` target, what CI builds
 ```
 
@@ -54,7 +63,7 @@ must move with them — it is the default for `DOCLING_RS_HOME`.
 
 ```bash
 bun install
-bun run test    # 62 tests; needs neither the native binding nor the models
+bun run test    # 96 tests; the models are never needed, the binding only by a few
 bun run tsc
 bun run lint
 ```

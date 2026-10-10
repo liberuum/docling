@@ -30,6 +30,18 @@ describe("readingOrder", () => {
     // Captions hang off their picture, not off the body: they are not reading-order items of their own.
     expect(order.filter((i) => i.label === "caption")).toHaveLength(0);
   });
+
+  it("skips furniture — running headers and footers docling.rs 2.x lists in body.children — as the markdown does", () => {
+    const doc = {
+      body: { children: [{ $ref: "#/texts/0" }, { $ref: "#/texts/1" }, { $ref: "#/texts/2" }] },
+      texts: [
+        { self_ref: "#/texts/0", label: "text", text: "Before", content_layer: "body" },
+        { self_ref: "#/texts/1", label: "page_header", text: "Running header", content_layer: "furniture" },
+        { self_ref: "#/texts/2", label: "text", text: "After" },
+      ],
+    };
+    expect((readingOrder(doc) as { text: string }[]).map((t) => t.text)).toEqual(["Before", "After"]);
+  });
 });
 
 describe("formulaRegions", () => {

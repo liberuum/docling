@@ -16,7 +16,7 @@
         "vitest": "4.1.1",
       },
       "optionalDependencies": {
-        "docling.rs": "^1.55.0",
+        "docling.rs": "^2.13.0",
         "sharp": "^0.35.4",
       },
     },
@@ -264,13 +264,15 @@
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
-    "docling.rs": ["docling.rs@1.58.0", "", { "optionalDependencies": { "docling.rs-linux-arm64-gnu": "1.58.0", "docling.rs-linux-x64-gnu": "1.58.0", "docling.rs-win32-x64-msvc": "1.58.0" } }, "sha512-6PkJ2g1O44FjPFIzrRANZSVR5gv95OYDg/rjy5Ellmkc1YIuSPJN3AXzEbJg4W0lNURsCkqMizW+G6ogj6qHLw=="],
+    "docling.rs": ["docling.rs@2.13.0", "", { "optionalDependencies": { "docling.rs-linux-arm64-gnu": "2.13.0", "docling.rs-linux-s390x-gnu": "2.13.0", "docling.rs-linux-x64-gnu": "2.13.0", "docling.rs-win32-x64-msvc": "2.13.0" } }, "sha512-dR14cshbSXJavGDuTGHZFXY6CtSmFx8MzEr7s652i6j7Jc6uGtm1CkgrOpfRMbawA/vQp/qWAJZa39bVLIDe9Q=="],
 
-    "docling.rs-linux-arm64-gnu": ["docling.rs-linux-arm64-gnu@1.58.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-G0KvOVbrsm0h2XCgjMUgVQ4JAEmvbswTdN5uM6QdnMjqWxvFZJobLOxpMNf1E4lLEfdvazM1Mk4xflzcCUKuUQ=="],
+    "docling.rs-linux-arm64-gnu": ["docling.rs-linux-arm64-gnu@2.13.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-WyT5x7V4K3M1JMw3FtekLITdO7jW4k4YKnmKy1Ob37hkOcoV0dA0r/ZTtOnAVztWR5/nekyuFlMzJlAakp+1Qw=="],
 
-    "docling.rs-linux-x64-gnu": ["docling.rs-linux-x64-gnu@1.58.0", "", { "os": "linux", "cpu": "x64" }, "sha512-4be77AUbYgCn7QiwBGEGnUR2lYRnaJDOLTfr2AN/ttUeBqJPEP8Z0bieexWVjeSpdhXbJRstiWZJY15wqdpQfw=="],
+    "docling.rs-linux-s390x-gnu": ["docling.rs-linux-s390x-gnu@2.13.0", "", { "os": "linux", "cpu": "s390x" }, "sha512-ahw88ORGMXbcxEEe0GnUUgzx67R5leBvPohUS7LPmCgV3raCRLAqjFvTa4SDftTvgOfIdE2eRRtVf332/C/ttw=="],
 
-    "docling.rs-win32-x64-msvc": ["docling.rs-win32-x64-msvc@1.58.0", "", { "os": "win32", "cpu": "x64" }, "sha512-rmQxc+hYfaI8HblD53DOATOlPqvllLv7B2fD8pG4C4zrKOTRO98UhUvN5iFy80WU53UR7NERqZyTYLshi5AdBw=="],
+    "docling.rs-linux-x64-gnu": ["docling.rs-linux-x64-gnu@2.13.0", "", { "os": "linux", "cpu": "x64" }, "sha512-DD76TNrxZGOwx2n0Yq9nzQHZoOsGvIGOaqGR4WPw1ffSm8076KtcGttoeUqP0dGVWfZ98LsVRlWuqJLpUqi2iQ=="],
+
+    "docling.rs-win32-x64-msvc": ["docling.rs-win32-x64-msvc@2.13.0", "", { "os": "win32", "cpu": "x64" }, "sha512-sT16Zhe1J1jbqGTnG4x9nwAAUhLw48o/3dxXz/E89zQU/y1RGJUsjartYXyt1sxVS7p/qk1972XpxfO4GqAxIg=="],
 
     "es-module-lexer": ["es-module-lexer@2.3.2", "", {}, "sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw=="],
 

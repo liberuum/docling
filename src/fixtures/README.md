@@ -17,9 +17,10 @@ Both are 2-page, A5, Helvetica, with the text `Hello` — the same generator, on
 |---|---|---|
 | `pdfinfo` | reads it, **2 pages** | reads it, **2 pages** |
 | `qpdf --check` | **exit 0, with a warning** (outline loop) | **exit 0, with warnings** — *"Pages tree includes non-dictionary object; ignoring"* plus the outline loop |
-| `docling.rs` (pdfium) | **refused at load** | **refused at load** |
+| `docling.rs` 1.x (pdfium) | **refused at load** | **refused at load** |
+| `docling.rs` 2.x (its own reader) | converts, no rewrite | converts, no rewrite |
 
-So the honest claim is **"tolerated by other readers, refused outright by pdfium"** — not "clean to every other tool". `qpdf` reports the `dangling_kid` defect and works around it.
+So the honest claim is **"tolerated by other readers, refused outright by pdfium"** — not "clean to every other tool". Since docling.rs 2.x reads PDFs without pdfium, they convert directly (`normalised: null`); they stay as the guard for the repair path, which a file 2.x refuses (`not a readable PDF`) still takes. `qpdf` reports the `dangling_kid` defect and works around it.
 
 **A control, because these files are hand-built:** every variant from this generator — including `baseline.pdf`, the unmutated one — draws the same qpdf *"Loop detected loop in /Outlines tree"* warning from the minimal outline it writes. Since `baseline.pdf` converts **fine** (19 chars), that warning is a generator artifact and **not** the trigger. The difference between `baseline` and the two fixtures is exactly the mutation, which is what makes them usable as a reproducer.
 

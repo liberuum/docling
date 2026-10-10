@@ -54,7 +54,7 @@ Two independent states, because they fail differently:
   "ok": true,           // the native binding loaded
   "backend": "docling.rs",
   "ready": false,       // ...but the models are not on disk yet
-  "missing": ["pdfium", "layout_heron.onnx"],
+  "missing": ["layout_heron.onnx"],
   "modelsDir": "/models",
   "modelsLoaded": false, // warm pipeline not created yet
   "formats": [ /* 29 ids */ ]
@@ -72,7 +72,7 @@ working service with a pending download. The vault surfaces both.
 | `CONVERT_SERVICE_PORT`     | `5007`      | Listen port (`PORT` also honoured)       |
 | `CONVERT_SERVICE_HOST`     | `127.0.0.1` | Listen host (the image sets `0.0.0.0`)   |
 | `CONVERT_MAX_BYTES`        | `268435456` | Request body cap (256 MB)                |
-| `DOCLING_RS_HOME`          | repo root   | Where `.models` / `.pdfium` live         |
+| `DOCLING_RS_HOME`          | repo root   | Where `.models` lives                    |
 | `CONVERT_DISABLE_BINDING` | unset       | `1` runs as if the binding were missing  |
 | `DOCLING_DOWNLOAD_SCRIPT_URL` | master       | the model download script (pin a tag)  |
 | `CONVERT_OCR_JOBS`         | `4`         | ocrmypdf parallelism                     |
