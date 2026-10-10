@@ -155,6 +155,17 @@ describe("cancellation", () => {
     expect((await convert("next.md", "# Next\n")).status).toBe(200);
   });
 
+  it("refuses a job whose cancel arrived before it did — a proxy that buffers uploads can deliver the DELETE first", async () => {
+    const early = await fetch(`${BASE}/convert/early-1`, { method: "DELETE" });
+    expect(early.status).toBe(404); // nothing running by that id yet
+    const late = await fetch(`${BASE}/convert?filename=late.md&job=early-1`, { method: "POST", body: "# Late\n" });
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ code: "CONVERSION_CANCELLED" });
+    expect(((await health()).slots as { busyOther: number }).busyOther).toBe(0);
+    // The mark is spent: the same id converts if sent again.
+    expect((await fetch(`${BASE}/convert?filename=late.md&job=early-1`, { method: "POST", body: "# Late\n" })).status).toBe(200);
+  });
+
   it("refuses a job id that is already running", async () => {
     const held = slowUpload("dup.md", "dup-1");
     await until(async () => ((await health()).slots as { busyOther: number }).busyOther === 1);
