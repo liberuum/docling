@@ -86,6 +86,7 @@ import {
 } from "./routing.mjs";
 import { conversionQuality, type ConversionQuality } from "./quality.mjs";
 import { restorePlaceholders } from "./docjson.mjs";
+import { repairDocument } from "./textrepair.mjs";
 import {
   documentToBlocks,
   insertFigurePlaceholders,
@@ -559,7 +560,7 @@ interface Conversion {
   chunks: Chunk[];
   format: string;
   inputName: string;
-  timings: { convertMs: number; chunkMs: number };
+  timings: { convertMs: number; chunkMs: number; repairs?: number };
   /**
    * The docling JSON the Markdown and chunks were derived from, when a model
    * conversion produced them: the figures are cut from the same document, so
@@ -710,6 +711,8 @@ async function convertOnce(
   file: string,
   usePipeline: boolean,
   progress: ProgressHooks = {},
+  /** The PDF's pages as pdf.js read them: the letters docling.rs loses are put back from them (textrepair.mjs). */
+  pageTexts?: readonly string[],
 ): Promise<Conversion> {
   const library = await docling();
   progress.onPhase?.("reading");
@@ -733,11 +736,15 @@ async function convertOnce(
     to: "json",
   });
   progress.onPhase?.("structuring");
-  return conversionFromJson(library, asJson.content, {
+  const repaired = pageTexts?.length
+    ? repairDocument(asJson.content, pageTexts)
+    : { json: asJson.content, fixes: 0 };
+  const conversion = await conversionFromJson(library, repaired.json, {
     format: extname(file).slice(1).toLowerCase() || "pdf",
     inputName: basename(file),
     convertMs: Date.now() - convertStart,
   });
+  return { ...conversion, timings: { ...conversion.timings, repairs: repaired.fixes } };
 }
 
 // --- what this machine can do ------------------------------------------------
@@ -846,6 +853,8 @@ async function extractTextWithPdfjs(bytes: Uint8Array): Promise<{
   pages: number;
   headings: number;
   blocks: PageBlocks[];
+  /** Each page's text, in order: what the letters docling.rs loses are put back from. */
+  pageTexts: string[];
 }> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({
@@ -880,14 +889,13 @@ async function extractTextWithPdfjs(bytes: Uint8Array): Promise<{
     ),
   }));
   const markdown = renderPages(blocks);
-  const flat = pages
-    .map((runs) =>
-      runs
-        .map((r) => r.str + (r.eol ? "\n" : " "))
-        .join("")
-        .trim(),
-    )
-    .join("\n\n");
+  const pageTexts = pages.map((runs) =>
+    runs
+      .map((r) => r.str + (r.eol ? "\n" : " "))
+      .join("")
+      .trim(),
+  );
+  const flat = pageTexts.join("\n\n");
   return {
     text: flat,
     markdown,
@@ -896,6 +904,7 @@ async function extractTextWithPdfjs(bytes: Uint8Array): Promise<{
     // The same blocks, so a figure can be placed among them when this rung's
     // markdown is the one that ships.
     blocks,
+    pageTexts,
   };
 }
 
@@ -1601,6 +1610,7 @@ async function convertJob(
       markdown: string;
       pages: number;
       blocks: PageBlocks[];
+      pageTexts: string[];
     } | null = null;
     if (isPdf) {
       try {
@@ -1612,6 +1622,7 @@ async function convertJob(
           markdown: extracted.markdown,
           pages: extracted.pages,
           blocks: extracted.blocks,
+          pageTexts: extracted.pageTexts,
         };
         job.pages = extracted.pages;
       } catch {
@@ -1624,7 +1635,7 @@ async function convertJob(
     let refusal: unknown = null;
 
     try {
-      result = await convertOnce(file, usePipeline, hooks);
+      result = await convertOnce(file, usePipeline, hooks, layer?.pageTexts);
     } catch (error) {
       // Rewrite only when the parser actually refused the file, and only for PDFs.
       if (!isPdf || !isFormatError(error)) throw error;
@@ -1639,7 +1650,7 @@ async function convertJob(
         const target = join(dir, `normalised-${rewriter.tool}.pdf`);
         if (!(await run(rewriter.tool, rewriter.args(file, target)))) continue;
         try {
-          result = await convertOnce(target, usePipeline, hooks);
+          result = await convertOnce(target, usePipeline, hooks, layer?.pageTexts);
           normalised = rewriter.tool;
           break;
         } catch {
