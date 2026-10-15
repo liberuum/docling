@@ -73,6 +73,15 @@ describe("with the binding but without the models", () => {
     expect(body.formats).toEqual(expect.arrayContaining(["pdf", "docx", "md"]));
   });
 
+  it("names the speech model a recording needs, and routes recordings to the model lane", async () => {
+    const health = (await (await fetch(`${BASE}/health`)).json()) as Record<string, unknown>;
+    expect(health.speech).toBe(false);
+    expect(health.modelExtensions).toEqual(expect.arrayContaining(["mp3", "m4a", "mp4"]));
+    const { status, body } = await convert("talk.mp3", Buffer.from("ID3"));
+    expect(status).toBe(415);
+    expect(body).toMatchObject({ code: "SPEECH_MODEL_REQUIRED" });
+  });
+
   it("still reads a text PDF through the text layer", async () => {
     const { status, body } = await convert("text.pdf", fixture("text.pdf"));
     expect(status).toBe(200);
