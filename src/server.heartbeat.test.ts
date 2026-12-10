@@ -92,7 +92,7 @@ async function slowConvert(filename: string) {
       body: trickle(["# Title\n", "\n", "Body text.\n"], 60),
       // Required by undici whenever the body is a stream.
       duplex: "half",
-    } as RequestInit & { duplex: "half" },
+    },
   );
   return { res, text: await res.text() };
 }

@@ -44,6 +44,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # A step's `if` cannot read `secrets`: that expression made GitHub reject
+    # the whole file ("workflow file issue", every run failing in 0 s). The job
+    # env can, so the Harbor steps test this instead.
+    env:
+      HARBOR_USERNAME: ${{ secrets.DOCKER_USERNAME }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,9 +63,12 @@ jobs:
           GHCR_BASE="${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${PROJECT}/docling"
           HARBOR_BASE="${{ env.DOCKER_REGISTRY }}/${PROJECT}/docling"
 
-          TAGS="${GHCR_BASE}:v${VERSION},${HARBOR_BASE}:v${VERSION}"
-          TAGS="${TAGS},${GHCR_BASE}:${CHANNEL},${HARBOR_BASE}:${CHANNEL}"
-          TAGS="${TAGS},${GHCR_BASE}:${GITHUB_SHA::7},${HARBOR_BASE}:${GITHUB_SHA::7}"
+          TAGS="${GHCR_BASE}:v${VERSION},${GHCR_BASE}:${CHANNEL},${GHCR_BASE}:${GITHUB_SHA::7}"
+          # Harbor only when its credentials exist: without a login the push of
+          # its tags fails, and takes the GHCR ones down with it.
+          if [ -n "$HARBOR_USERNAME" ]; then
+            TAGS="${TAGS},${HARBOR_BASE}:v${VERSION},${HARBOR_BASE}:${CHANNEL},${HARBOR_BASE}:${GITHUB_SHA::7}"
+          fi
 
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
           echo "project=$PROJECT" >> $GITHUB_OUTPUT
@@ -69,7 +77,7 @@ jobs:
       # Harbor rejects a push to a project that does not exist yet, so create it
       # on first publish. Idempotent: an existing project is left alone.
       - name: Ensure Harbor project exists
-        if: ${{ secrets.DOCKER_USERNAME != '' }}
+        if: ${{ env.HARBOR_USERNAME != '' }}
         run: |
           PROJECT="${{ steps.meta.outputs.project }}"
           EXISTS=$(curl -s -u "${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}" \
@@ -94,7 +102,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/login-action@v3
-        if: ${{ secrets.DOCKER_USERNAME != '' }}
+        if: ${{ env.HARBOR_USERNAME != '' }}
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ secrets.DOCKER_USERNAME }}
