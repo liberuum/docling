@@ -40,18 +40,26 @@ async function convert(
   filename: string,
   body: Buffer | string,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(
-    `${BASE}/convert?filename=${encodeURIComponent(filename)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/octet-stream" },
-      body,
-    },
-  );
-  return {
-    status: res.status,
-    body: (await res.json()) as Record<string, unknown>,
-  };
+  // The service frees a conversion's slot just after it answers, so a request
+  // sent the moment the last one returned can meet 503 CONVERSION_BUSY. On a
+  // two-core CI runner that happened between two of these tests. Busy is the
+  // one answer worth asking again for; anything else is the test's result.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(
+      `${BASE}/convert?filename=${encodeURIComponent(filename)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body,
+      },
+    );
+    const answer = (await res.json()) as Record<string, unknown>;
+    if (res.status === 503 && answer.code === "CONVERSION_BUSY" && attempt < 30) {
+      await new Promise((done) => setTimeout(done, 100));
+      continue;
+    }
+    return { status: res.status, body: answer };
+  }
 }
 
 beforeAll(async () => {
